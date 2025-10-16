@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover" />
+<title>BlokBlast — Pink Edition</title>
+<style>
+  :root{
+    --bg1: #fff0f6;
+    --bg2: #ffe8f2;
+    --accent: #ff4fa8;
+    --soft: #ffc7df;
+    --panel: #fff7fb;
+    --text: #4d0033;
+  }
+  html,body{
+    margin:0;
+    height:100%;
+    background: linear-gradient(180deg, var(--bg2), var(--bg1));
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial;
+    -webkit-user-select:none;
+    user-select:none;
+    -webkit-touch-callout:none;
+    color:var(--text);
+    touch-action: none;
+  }
+
+  header {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:10px 12px;
+    box-sizing:border-box;
+  }
+  header h1{
+    margin:0;
+    font-size:18px;
+    color:var(--accent);
+    letter-spacing:0.4px;
+  }
+  header .top-right{ display:flex; gap:8px; align-items:center; }
+  .btn {
+    background:var(--soft);
+    border: none;
+    padding:6px 10px;
+    border-radius:10px;
+    color:var(--accent);
+    font-weight:700;
+    box-shadow: 0 3px 8px rgba(255,95,150,0.12);
+  }
+  .btn.primary {
+    background:var(--accent);
+    color:white;
+  }
+
+  /* Canvas area */
+  #wrap { display:flex; justify-content:center; padding:8px; }
+  canvas {
+    width:100%;
+    max-width:960px;
+    height: calc(100vh - 220px);
+    border-radius:10px;
+    background: linear-gradient(180deg,#fff7fb,#fff0f6);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.06);
+    display:block;
+  }
+
+  /* Controls bottom */
+  .controls {
+    max-width:960px;
+    margin:12px auto 24px;
+    display:flex;
+    justify-content:space-between;
+    gap:12px;
+    align-items:center;
+    padding:12px;
+  }
+  .dpad, .actions { display:flex; gap:10px; align-items:center; }
+
+  .circle {
+    width:72px;
+    height:72px;
+    border-radius:50%;
+    border:none;
+    background: linear-gradient(180deg,var(--bg1),var(--soft));
+    color:var(--accent);
+    font-size:26px;
+    font-weight:800;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    box-shadow: 0 6px 16px rgba(255,95,150,0.12);
+    touch-action: manipulation;
+  }
+  .circle.small { width:60px; height:60px; font-size:22px; }
+
+  .panel {
+    max-width:960px;
+    margin:6px auto;
+    padding:8px 12px;
+    border-radius:8px;
+    background:var(--panel);
+    box-shadow: 0 6px 18px rgba(255,105,180,0.04);
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+  }
+
+  .small { font-size:13px; color:#6b3b5a; }
+  @media (max-width:480px){
+    canvas { height: calc(100vh - 260px); }
+    .circle { width:64px; height:64px; font-size:22px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>BlokBlast 🌸</h1>
+  <div class="top-right">
+    <button id="restartBtn" class="btn">Restart</button>
+    <button id="muteBtn" class="btn">🔊</button>
+  </div>
+</header>
+
+<div id="wrap">
+  <canvas id="game"></canvas>
+</div>
+
+<div class="panel">
+  <div>
+    <div style="font-weight:800;color:var(--accent);">Score: <span id="score">0</span></div>
+    <div class="small">Level: <span id="level">1</span> · Blocks left: <span id="blocksLeft">0</span></div>
+  </div>
+  <div class="small">Tap ▶ untuk tembak. Hancurkan semua blok untuk naik level!</div>
+  <div style="display:flex;gap:8px;">
+    <button id="hintBtn" class="btn">Hint</button>
+    <button id="saveBtn" class="btn">Save</button>
+  </div>
+</div>
+
+<div class="controls">
+  <div class="dpad">
+    <button id="leftBtn" class="circle">◀</button>
+    <button id="fireBtn" class="circle small">▶</button>
+    <button id="rightBtn" class="circle">▶</button>
+  </div>
+
+  <div style="flex:1"></div>
+
+  <div class="actions">
+    <button id="pauseBtn" class="circle small">⏸</button>
+    <button id="clearBtn" class="circle small">🧹</button>
+  </div>
+</div>
+
+<script>
+/*
+  BlokBlast — Pink Edition
+  - Single-file HTML/CSS/JS
+  - Lightweight block-destroying game for mobile
+*/
+
+/* Canvas setup */
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+
+function fitCanvas(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2); // cap DPR for perf
+  const rect = canvas.getBoundingClientRect();
+  // ensure canvas has visible size before measuring (initial load)
+  canvas.width = Math.max(600, rect.width) * dpr;
+  canvas.height = Math.max(300, rect.height) * dpr;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize', fitCanvas);
+fitCanvas();
+
+/* Game variables */
+let score = 0;
+let level = 1;
+let paused = false;
+let muted = false;
+
+/* Player (shooter) */
+const player = {
+  x: 0,
+  y: 0,
+  w: 56,
+  h: 28,
+  vx: 0,
+  speed: 4, // move speed
+  color: '#ff4fa8'
+};
+
+/* Projectiles */
+const bullets = []; // {x,y,vx,vy,r,color,life}
+
+/* Blocks (grid) */
+let blocks = []; // {x,y,w,h,color,hit:false}
+
+/* Particles for explosion */
+const particles = [];
+
+/* UI refs */
+const scoreEl = document.getElementById('score');
+const level
